@@ -1,0 +1,15 @@
+# Secrets - never commit
+*.p8
+*.pem
+*.pub
+.env
+config.toml
+connections.toml
+
+# Local
+.venv/
+venv/
+__pycache__/
+.vscode/
+*.log
+data_out/

@@ -1,0 +1,6 @@
+# Read by schemachange. Connection details come from environment variables.
+config-version: 1
+root-folder: sql
+create-change-history-table: true
+# Stop instead of silently skipping a script whose version is too old
+raise-exception-on-ignored-versioned-script: true

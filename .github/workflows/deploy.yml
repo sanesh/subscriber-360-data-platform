@@ -1,0 +1,49 @@
+name: Deploy
+
+# The branch name decides the environment: DEV -> DEV, UAT -> UAT, PROD -> PROD
+on:
+  push:
+    branches: [DEV, UAT, PROD]
+    paths: ["sql/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: deploy-${{ github.ref_name }}
+
+jobs:
+  deploy:
+    name: Deploy ${{ github.ref_name }}
+    if: contains(fromJSON('["DEV","UAT","PROD"]'), github.ref_name)
+    environment: ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    env:
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+      SNOWFLAKE_USER: SUBSCRIBER_360_${{ github.ref_name }}_CICD_USER
+      SNOWFLAKE_ROLE: SUBSCRIBER_360_${{ github.ref_name }}_CICD_ROLE
+      SNOWFLAKE_WAREHOUSE: WH_DEPLOY
+      SNOWFLAKE_AUTHENTICATOR: SNOWFLAKE_JWT
+      SNOWFLAKE_PRIVATE_KEY_FILE: /tmp/cicd_key.p8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install schemachange and Snowflake CLI
+        run: pip install --quiet -r requirements.txt
+      - name: Write the private key
+        env:
+          PRIVATE_KEY: ${{ secrets[format('SNOWFLAKE_PRIVATE_KEY_{0}', github.ref_name)] }}
+        run: |
+          [ -n "$PRIVATE_KEY" ] || { echo "Secret SNOWFLAKE_PRIVATE_KEY_${{ github.ref_name }} not found in environment ${{ github.ref_name }}"; exit 1; }
+          (umask 077; printf '%s\n' "$PRIVATE_KEY" > "$SNOWFLAKE_PRIVATE_KEY_FILE")
+      - name: Test connection
+        run: snow connection test -x
+      - name: Deploy with schemachange
+        run: ./scripts/deploy.sh ${{ github.ref_name }}
+      - name: Verify
+        run: ./scripts/verify.sh ${{ github.ref_name }} -x
+      - name: Remove the private key
+        if: always()
+        run: rm -f "$SNOWFLAKE_PRIVATE_KEY_FILE"
